@@ -1,0 +1,98 @@
+<meta charset="utf-8">
+<link rel="stylesheet" href="resources/styles.css" />
+
+**Mondes 3D TD2 - Sarah RAZAFINDRAKOTO**
+
+Calcul d'intersection
+=====================
+
+Pour effectuer le raytracing d'un maillage complet, l'implémentation de deux fonctions est nécessaire : intersect et intersectFace.
+
+La fonction intersect fait appel à intersectFace pour l'ensemble des triangles du maillage. Pour implémenter cette dernière, j'ai utilisé l'algorithme de Möller-Trumbore présenté en cours. 
+Le processus consiste à récupérer les trois sommets de la face, puis à effectuer les calculs nécessaires pour obtenir les variables t,u et v.
+
+Une fois les valeurs calculées, j'effectue les vérifications suivantes :
+
+    Distance d'intersection (t) : 
+      * Si t<0 ou t>hit.t, l'intersection est invalide. 
+      * Un t<0 indique que le point se situe derrière l'origine du rayon.
+      * Tandis qu'un t>hit.t signifie que l'intersection est plus éloignée que la collision la plus proche déjà enregistrée.
+
+    Coordonnée barycentrique (u) : Si u<0 ou u>1, le point projeté se situe en dehors des limites du triangle.
+
+    Coordonnée barycentrique (v) : De même, il faut que v≥0 et u+v≤1. Ces conditions garantissent que les trois poids barycentriques (u,v,1−u−v) sont tous positifs ou nuls, confirmant que le point est bien à l'intérieur du triangle.
+
+Difficultés rencontrées : Bien que le résultat attendu ait été obtenu, plusieurs bugs ont été identifiés au cours du processus de développement.
+
+<figure>
+  <img-comparison-slider hover="hover">
+    <img slot="first" src="images/tw1.png" />
+    <img slot="second" src="images/tw_bug1.png" />
+  </img-comparison-slider>
+  <figcaption><b><i>Normal par face</i></b></figcaption>
+</figure>
+
+En utilisant un vecteur de face (E2​) à la place de la direction du rayon, le calcul ne projette plus correctement le point dans l'espace du triangle par rapport au point de vue. 
+Cela fausse totalement la coordonnée barycentrique, rendant le test d'inclusion (u+v≤1) incohérent.
+
+<figure>
+  <img-comparison-slider hover="hover">
+    <img slot="first" src="images/tw2.png" />
+    <img slot="second" src="images/tw_bug2.png" />
+  </img-comparison-slider>
+  <figcaption><b><i>Normale par sommet avec "tw503.obj"</i></b></figcaption>
+</figure>
+
+Sans le test t > hit.t, l'algorithme accepte n'importe quelle intersection devant la caméra, même si un autre triangle se trouve déjà plus près. Résultat : 
+les objets n'auraient pas l'air solides, et des faces situées à l'arrière-plan pourraient s'afficher par-dessus les faces au premier plan.
+
+<figure>
+  <img-comparison-slider hover="hover">
+    <img slot="first" src="images/tw3.png" />
+    <img slot="second" src="images/tw_bug3.png" />
+  </img-comparison-slider>
+  <figcaption><b><i>Normale par sommet avec "tw.obj""</i></b></figcaption>
+</figure>
+
+En interpolant les positions, j'obtenais une direction pointant de l'origine vers le point d'intersection, ce qui ne correspond pas à l'orientation de la face. 
+Pour obtenir un rendu lisse, il est impératif d'interpoler les vecteurs normaux fournis aux sommets (A.normal,B.normal,C.normal).
+
+BVH
+===
+
+L'objectif de cette partie est de réduire la complexité algorithmique de l'intersection. Au lieu de tester chaque triangle (O(N)), la BVH permet une recherche logarithmique (O(logN)).
+
+La construction est récursive et suit une approche Top-Down (buildNode):
+
+  * Calcul de l'AABB : Pour chaque nœud, on calcule sa boîte englobante (node.box) en parcourant toutes les faces qu'il contient et en étendant la boîte pour englober chaque sommet.
+  * Critère d'arrêt : Le nœud devient une feuille si le nombre de faces est inférieur à targetCellSize ou si la profondeur maximale maxDepth est atteinte.
+  * Découpage : Pour les nœuds internes, on choisit la dimension la plus large de la boîte pour assurer un découpage équilibré. On utilise le milieu de la boîte comme split_value.
+  * Réorganisation : La fonction split réorganise le tableau m_faces afin de placer les faces à gauche ou à droite du plan de coupe. Si le split échoue (toutes les faces d'un seul côté), on force le nœud en feuille pour éviter une récursion infinie.
+
+L'intersection repose sur le principe de l'élimination :
+
+  * intersect : C'est le point d'entrée. On teste d'abord la boîte englobante racine. Si le rayon ne touche même pas la racine, on ignore tout le maillage.
+  * intersectNode (Récursif) :
+      * Cas d'une feuille : On itère sur tous les triangles contenus dans la feuille et on appelle intersectFace.
+      * Cas d'un nœud interne : On teste l'intersection du rayon avec les boîtes englobantes des deux fils (gauche et droit).
+      * Optimisation par élagage : On ne descend dans un fils que si deux conditions sont réunies :
+          * Le rayon intersecte la boîte (tMin <= tMax).
+          * La distance d'entrée dans la boîte (tMin) est plus petite que l'intersection la plus proche déjà trouvée (hit.t). Cela permet d'ignorer des branches entières de l'arbre qui se situent derrière des objets déjà identifiés.
+
+<figure>
+ <img src="images/killeroo.png" />
+ <figcaption><b><i>killeroo</i></b></figcaption>
+</figure>
+
+<figure>
+ <img src="images/killerooGlass.png" />
+ <figcaption><b><i>killerooGlass</i></b></figcaption>
+</figure>
+
+<!--- 
+  Markdeep & image comparison library - probably no need to change anything below
+-->
+<!-- Markdeep: --><style class="fallback">body{visibility:hidden;white-space:pre;font-family:monospace}</style><script src="resources/markdeep.min.js" charset="utf-8"></script>
+<script>window.alreadyProcessedMarkdeep||(document.body.style.visibility="visible")</script>
+<script defer src="https://unpkg.com/img-comparison-slider@7/dist/index.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/img-comparison-slider@7/dist/styles.css" />
